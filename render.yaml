@@ -1,0 +1,14 @@
+# Render settings: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: personal-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One worker only: the agent's Q-table lives in this process's memory.
+    startCommand: gunicorn app:app --workers 1 --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/state
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
