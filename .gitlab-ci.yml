@@ -1,0 +1,55 @@
+# GitLab pipeline: run the tests on every push, then deploy main to Render.
+#
+# Having this file also switches off Auto DevOps for the project, whose
+# generic build/test jobs were the ones failing before.
+#
+# The deploy job needs one CI/CD variable (Settings > CI/CD > Variables):
+#   RENDER_DEPLOY_HOOK_URL  - the service's deploy hook from the Render
+#                             dashboard (Settings > Deploy Hook).
+#                             Tick "Masked" and "Protected".
+
+stages:
+  - test
+  - deploy
+
+default:
+  # Same Python as render.yaml (PYTHON_VERSION).
+  image: python:3.12-slim
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+# One pipeline per push: merge request pipelines when an MR is open,
+# branch pipelines otherwise.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+test:
+  stage: test
+  interruptible: true
+  cache:
+    key:
+      files:
+        - requirements.txt
+    paths:
+      - .cache/pip
+  script:
+    - pip install -r requirements.txt
+    - python -m unittest discover -s tests -v
+
+deploy:
+  stage: deploy
+  # Only main is deployed, and only after the test stage has passed.
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  environment:
+    name: production
+  # Never run two deploys at once.
+  resource_group: production
+  script:
+    - python ci/deploy_render.py
