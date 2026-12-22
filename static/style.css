@@ -171,6 +171,62 @@ select {
     background: #64748b;
 }
 
+.field {
+    display: flex;
+    flex-direction: column;
+    margin: 5px;
+    color: #94a3b8;
+    font-size: 12px;
+    text-align: left;
+}
+
+.field input {
+    width: 120px;
+    margin-top: 4px;
+    padding: 11px;
+    border: 2px solid #334155;
+    border-radius: 9px;
+    background: #1e293b;
+    color: white;
+    font-size: 14px;
+}
+
+.field input:focus {
+    outline: none;
+    border-color: #60a5fa;
+}
+
+.hint {
+    margin: 0 0 8px;
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.check {
+    display: inline-block;
+    margin-top: 10px;
+    color: #cbd5e1;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.check input {
+    width: 17px;
+    height: 17px;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+/* Arrows shown while running from memory */
+.arrow.from-memory,
+.memory-key {
+    color: #b45309;
+}
+
+.legend {
+    flex-wrap: wrap;
+}
+
 .qvalues {
     display: flex;
     gap: 8px;

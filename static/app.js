@@ -1,13 +1,43 @@
 const ARROWS = { UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→" };
 
 let policy = {};        // best-known action per cell, e.g. {"0,0": "DOWN"}
+let memoryMoves = {};   // the moves saved in memory, in the same form
+let lastState = null;   // the board as last drawn
 let autoTimer = null;   // set while Auto Play is running
+
+function memoryOnly() {
+    return document.getElementById("memory-only").checked;
+}
+
+// The number typed in a box, or null (with a message) if it is not allowed.
+function readNumber(id, name) {
+
+    const input = document.getElementById(id);
+    const value = Number(input.value);
+    const lowest = Number(input.min);
+    const highest = Number(input.max);
+
+    if (!Number.isInteger(value) || value < lowest || value > highest) {
+        setActivity(`${name} must be a whole number from ${lowest} to ${highest}.`);
+        input.focus();
+        return null;
+    }
+
+    return value;
+
+}
 
 function setActivity(text) {
     document.getElementById("activity").textContent = text;
 }
 
 function refreshBoard(state) {
+
+    lastState = state;
+
+    // While running from memory, the arrows show what memory holds.
+    const fromMemory = memoryOnly();
+    const arrows = fromMemory ? memoryMoves : policy;
 
     const board = document.getElementById("board");
 
@@ -31,10 +61,14 @@ function refreshBoard(state) {
             else if (cell === "obstacle") {
                 element.textContent = "🧱";
             }
-            else if (policy[`${x},${y}`]) {
-                // What the agent currently thinks is the best move from here
-                element.textContent = ARROWS[policy[`${x},${y}`]];
+            else if (arrows[`${x},${y}`]) {
+                // What the agent (or its memory) thinks is the best move from here
+                element.textContent = ARROWS[arrows[`${x},${y}`]];
                 element.classList.add("arrow");
+
+                if (fromMemory) {
+                    element.classList.add("from-memory");
+                }
             }
 
             board.appendChild(element);
@@ -157,9 +191,38 @@ async function resetGame() {
 
 // ---------- The agent controls itself ----------
 
+function stopAuto() {
+
+    if (autoTimer !== null) {
+        clearTimeout(autoTimer);
+        autoTimer = null;
+    }
+
+    document.getElementById("auto").textContent = "▶ Auto Play";
+
+}
+
 async function agentStep() {
 
-    const { result } = await post("/api/agent/step");
+    if (memoryOnly()) {
+        await memoryStep();
+        return;
+    }
+
+    const maxSteps = readNumber("max-steps", "Moves per episode");
+
+    if (maxSteps === null) {
+        stopAuto();
+        return;
+    }
+
+    const { ok, result } = await post("/api/agent/step", { max_steps: maxSteps });
+
+    if (!ok) {
+        stopAuto();
+        setActivity(result.error || "Something went wrong.");
+        return;
+    }
 
     refreshAgent(result.agent);
     refreshBoard(result.state);
@@ -189,9 +252,7 @@ function toggleAuto() {
     const button = document.getElementById("auto");
 
     if (autoTimer !== null) {
-        clearTimeout(autoTimer);
-        autoTimer = null;
-        button.textContent = "▶ Auto Play";
+        stopAuto();
         return;
     }
 
@@ -210,16 +271,156 @@ function toggleAuto() {
 
 }
 
-async function trainFast(episodes) {
+async function trainFast() {
 
-    setActivity(`Training ${episodes} episodes...`);
+    const episodes = readNumber("episodes", "Episodes");
 
-    const { result } = await post("/api/agent/train", { episodes: episodes });
+    if (episodes === null) {
+        return;
+    }
+
+    const maxSteps = readNumber("max-steps", "Moves per episode");
+
+    if (maxSteps === null) {
+        return;
+    }
+
+    stopAuto();
+    setActivity(`Training ${episodes} episodes of up to ${maxSteps} moves...`);
+
+    const started = performance.now();
+
+    const { ok, result } = await post("/api/agent/train", {
+        episodes: episodes,
+        max_steps: maxSteps
+    });
+
+    if (!ok) {
+        setActivity(result.error || "Training failed.");
+        return;
+    }
+
+    const seconds = ((performance.now() - started) / 1000).toFixed(2);
 
     refreshAgent(result.agent);
     refreshBoard(result.state);
 
-    setActivity(`Trained ${episodes} more episodes. Press Auto Play to watch.`);
+    setActivity(
+        `Trained ${episodes} more episodes (up to ${maxSteps} moves each) in ${seconds}s. ` +
+        `Average reward ${result.average_reward}. Save the best moves to memory, ` +
+        `or press Auto Play to watch.`
+    );
+
+}
+
+// ---------- Memory: the best move per cell ----------
+
+function refreshMemory(info) {
+
+    memoryMoves = info.moves;
+
+    document.getElementById("memory-info").textContent =
+        info.cells === 0
+            ? "Memory is empty."
+            : `Memory holds the best move for ${info.cells} cells, ` +
+              `saved after ${info.episodes} episodes of training.`;
+
+    if (lastState) {
+        refreshBoard(lastState);
+    }
+
+}
+
+async function loadMemory() {
+    const response = await fetch("/api/memory");
+    refreshMemory(await response.json());
+}
+
+async function saveMemory() {
+
+    const { ok, result } = await post("/api/memory/save");
+
+    if (!ok) {
+        setActivity(result.error || "Could not save to memory.");
+        await loadMemory();
+        return;
+    }
+
+    refreshMemory(result);
+    setActivity(`💾 Saved the best move for ${result.cells} cells to memory.`);
+
+}
+
+async function clearMemory() {
+
+    const { result } = await post("/api/memory/clear");
+
+    stopAuto();
+    refreshMemory(result);
+    setActivity("Memory cleared.");
+
+}
+
+function toggleMemoryOnly() {
+
+    stopAuto();
+
+    if (lastState) {
+        refreshBoard(lastState);
+    }
+
+    setActivity(
+        memoryOnly()
+            ? "🧠 Memory only: One Move and Auto Play now follow the saved moves."
+            : "Learning mode: the agent explores and learns again."
+    );
+
+}
+
+async function memoryStep() {
+
+    const maxSteps = readNumber("max-steps", "Moves per episode");
+
+    if (maxSteps === null) {
+        stopAuto();
+        return;
+    }
+
+    const { ok, result } = await post("/api/memory/step", { max_steps: maxSteps });
+
+    if (!ok) {
+        stopAuto();
+        setActivity(result.error || "Something went wrong.");
+        return;
+    }
+
+    refreshBoard(result.state);
+
+    if (result.new_run) {
+        setActivity("🧠 Back at the start. Running from memory again.");
+        return;
+    }
+
+    const cell = `(${result.from[0]}, ${result.from[1]})`;
+
+    if (!result.action) {
+        stopAuto();
+        setActivity(`🧠 Stopped at ${cell}: ${result.reason} Train more and save again.`);
+        return;
+    }
+
+    let text = `🧠 ${cell} remembered ${result.action} → reward ${result.last_reward}.`;
+
+    if (result.done) {
+        text += ` 🎉 Goal reached in ${result.state.moves} moves, ` +
+                `total reward ${result.state.reward}.`;
+    }
+    else if (result.stuck) {
+        stopAuto();
+        text += ` Stopped: ${result.reason} Train more and save again.`;
+    }
+
+    setActivity(text);
 
 }
 
@@ -234,4 +435,4 @@ async function forget() {
 
 }
 
-resetGame();
+resetGame().then(loadMemory);

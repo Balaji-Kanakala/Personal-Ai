@@ -9,6 +9,9 @@ __pycache__/
 # PyCharm settings
 .idea/
 
+# The agent's saved memory (made by the app)
+memory.json
+
 # Environment variables and API keys
 .env
 .env.*
