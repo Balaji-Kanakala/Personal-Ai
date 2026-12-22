@@ -12,6 +12,9 @@ stages:
   - test
   - deploy
 
+# The jobs use only "python", so they run the same on a Docker runner (in the
+# image below) and on a shell runner (Windows PowerShell or Linux) that has
+# Python 3.12 installed. A shell runner ignores "image".
 default:
   # Same Python as render.yaml (PYTHON_VERSION).
   image: python:3.12-slim
@@ -19,6 +22,9 @@ default:
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Packages are installed into the job's own folder, never into the
+  # runner machine's Python.
+  PYTHONPATH: "$CI_PROJECT_DIR/.deps"
 
 # One pipeline per push: merge request pipelines when an MR is open,
 # branch pipelines otherwise.
@@ -39,7 +45,7 @@ test:
     paths:
       - .cache/pip
   script:
-    - pip install -r requirements.txt
+    - python -m pip install --target .deps -r requirements.txt
     - python -m unittest discover -s tests -v
 
 deploy:
