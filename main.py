@@ -3,7 +3,7 @@ from datetime import datetime
 
 app = FastAPI(
     title="My First FastAPI App",
-    version="1.0"
+    version="1.1"
 )
 
 
