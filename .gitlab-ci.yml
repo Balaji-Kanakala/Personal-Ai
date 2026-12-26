@@ -1,4 +1,4 @@
-# GitLab pipeline: check on every push that the FastAPI app loads.
+# GitLab pipeline: run the tests on every push.
 #
 # Having this file also switches off Auto DevOps for the project, whose
 # generic build/test jobs were the ones failing before.
@@ -41,4 +41,6 @@ test:
       - .cache/pip
   script:
     - python -m pip install --target .deps -r requirements.txt
+    - python -m unittest discover -s tests -v
+    # The server starts main:app, so make sure it loads.
     - python -c "import main"

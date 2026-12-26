@@ -1,2 +1,4 @@
 fastapi
 uvicorn
+flask
+a2wsgi
