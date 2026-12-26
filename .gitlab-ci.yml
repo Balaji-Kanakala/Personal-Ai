@@ -1,17 +1,12 @@
-# GitLab pipeline: run the tests on every push, then deploy main to the server.
+# GitLab pipeline: run the tests on every push.
 #
 # Having this file also switches off Auto DevOps for the project, whose
 # generic build/test jobs were the ones failing before.
 #
-# The deploy job runs ON the server, on a runner registered there with the
-# tag "server" (shell executor). It needs two CI/CD variables
-# (Settings > CI/CD > Variables), see ci/deploy_server.sh:
-#   DEPLOY_DIR          - folder the app runs from on the server
-#   DEPLOY_RESTART_CMD  - command that restarts the app
+# Deployment is not done here: the server is managed outside this pipeline.
 
 stages:
   - test
-  - deploy
 
 # The jobs use only "python", so they run the same on a Docker runner (in the
 # image below) and on a shell runner (Windows PowerShell or Linux) that has
@@ -48,22 +43,3 @@ test:
   script:
     - python -m pip install --target .deps -r requirements.txt
     - python -m unittest discover -s tests -v
-
-deploy:
-  stage: deploy
-  # Only main is deployed, and only after the test stage has passed.
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  # The runner on the server itself.
-  tags:
-    - server
-  environment:
-    name: production
-    url: https://personal-ai.servusr.com
-  # Never run two deploys at once.
-  resource_group: production
-  variables:
-    # Must answer after the restart; /api/memory only exists in this version.
-    DEPLOY_HEALTH_URL: "https://personal-ai.servusr.com/api/memory"
-  script:
-    - sh ci/deploy_server.sh
